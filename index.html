@@ -1981,6 +1981,20 @@ button.card:active,.card[role="button"]:active,.card.gc-cta:active{transform:sca
 .medot.stale .md-core{background:#8e8e93}.medot.stale .md-pulse,.medot.stale .md-cone{display:none}.medot.stale .md-acc{background:rgba(142,142,147,.12);box-shadow:inset 0 0 0 1px rgba(142,142,147,.3)}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .md-acc{background:rgba(10,132,255,.16)}}
 @media (prefers-reduced-motion:reduce){.md-pulse{animation:none;opacity:0}}
+
+/* ---------- Heute: Kampagnen-Kopf, Werkzeug-Liste (Masterprompt §3, §7) */
+.kp-camp{gap:12px;padding:16px 16px 12px;box-shadow:var(--shadow-1);background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,#8b5cf6 16%,transparent),transparent 60%),radial-gradient(90% 80% at 0% 0%,color-mix(in srgb,#ff9f0a 12%,transparent),transparent 55%),var(--bg-elev)}
+.kp-camp .kp-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.kp-camp .kp-base{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-cap);font-weight:600;color:var(--label-2);white-space:nowrap}
+.kp-big{display:flex;align-items:center;gap:12px}
+.kp-big>b{font:700 56px/.9 var(--font-r);letter-spacing:-.04em;background:linear-gradient(160deg,#8b5cf6,#d946a8 55%,#ff9f0a);-webkit-background-clip:text;background-clip:text;color:transparent}
+.kp-big>span{display:flex;flex-direction:column;gap:2px;min-width:0}.kp-big>span b{font:600 var(--fs-hl)/1.2 var(--font)}.kp-big>span small{font-size:var(--fs-fn);color:var(--label-2)}
+.kp-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.kp-tiles>div{display:flex;flex-direction:column;gap:3px;padding:10px 10px 9px;border-radius:12px;background:var(--fill-2)}
+.kp-tiles b{font:700 20px/1 var(--font-r);letter-spacing:-.02em;white-space:nowrap}.kp-tiles span{font-size:11.5px;line-height:1.2;color:var(--label-2)}
+.kp-links{display:flex;align-items:center;justify-content:center;gap:8px;color:var(--label-3)}.kp-links .linkbtn{font-size:var(--fs-fn)}
+.group.tools .ricon{background:var(--c);color:#fff;border-radius:9px}
+.group.tools .ricon .ic{stroke:#fff}
 </style>
 
 <div class="splash" id="loading" role="status" aria-live="polite">
@@ -3767,11 +3781,11 @@ const nfKamp = (() => {
     if (!active()) return '';
     if (!on()) return `<button type="button" class="kp-banner off" data-kamp="on">${ic('flag')}<span><b>Harz-Endspurt einschalten</b><small>Nur Harz und Börde bis 60 min ab Halberstadt, mit eigener Messlatte</small></span>${ic('chevR', 'chev')}</button>`;
     const s = K.sum || {}, L = daysLeft(), p = people();
-    return `<div class="card kp-banner"><span class="kp-k">Harz-Endspurt · bis 23.12. · Basis Halberstadt</span><b>Noch ${L.days} Einsatztage · ca. ${de(L.days * p)} Fundraiser-Tage</b>
-      <span>${de(s.nug || 0)} Nuggets · Ø ${de(s.meanE || 0, 1)} Neumitglieder je Fundraiser-Tag erwartet · ${de(s.free || 0)} freie Türen bis 60 min</span>
+    return `<div class="card kp-banner kp-camp"><div class="kp-top"><span class="kp-k">Harz-Endspurt · bis 23.12.</span><span class="kp-base">${ic('pin', 'tiny')}Basis Halberstadt</span></div>
+      <div class="kp-big"><b class="num">${L.days}</b><span><b>Einsatztage übrig</b><small>ca. ${de(L.days * p)} Fundraiser-Tage mit ${de(p)} ${p === 1 ? 'Person' : 'Personen'}</small></span></div>
+      <div class="kp-tiles"><div><b class="num">${de(s.nug || 0)}</b><span>Nuggets</span></div><div><b class="num">${de(s.meanE || 0, 1)}</b><span>Neumitglieder je Tag</span></div><div><b class="num">${(s.free || 0) >= 10000 ? de(Math.round((s.free || 0) / 1000)) + ' Tsd.' : de(s.free || 0)}</b><span>freie Türen bis 60 min</span></div></div>
       <div class="btnrow"><button type="button" class="btn filled" data-kamp="plan">${ic('calendar')}Plan bis 23.12.</button><button type="button" class="btn tinted" data-kamp="list">${ic('list')}Beste Gebiete</button></div>
-      <button type="button" class="linkbtn kp-off" data-kamp="info">So rechnet die Kampagne</button>
-      <button type="button" class="linkbtn kp-off" data-kamp="off">Ganze Region anzeigen</button></div>`;
+      <div class="kp-links"><button type="button" class="linkbtn kp-off" data-kamp="info">So rechnet die Kampagne</button><span aria-hidden="true">·</span><button type="button" class="linkbtn kp-off" data-kamp="off">Ganze Region</button></div></div>`;
   }
   const CLS = ['Eigenheime, überwiegend nach 1990', 'Eigenheime, älter', 'gemischt', 'Mietshäuser'];
   try { const st = document.createElement('style'); st.textContent = '.kp-why{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:0;margin:10px 0 2px;border-top:.5px solid var(--sep)}.kp-why>div{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 0;border-bottom:.5px solid var(--sep)}.kp-why span{color:var(--label-2);font-size:var(--fs-fn)}.kp-why b{font:600 var(--fs-sub)/1.2 var(--font-r);text-align:right;white-space:nowrap}.kp-why small{grid-column:1/-1;color:var(--label-3,var(--label-2));font-size:var(--fs-cap)}.kp-why .kp-nug{display:block;border-bottom:0;font-size:var(--fs-fn)}.kp-why .kp-nug b{text-align:left;white-space:normal}'; document.head.appendChild(st); } catch { /* egal */ }
@@ -7243,10 +7257,11 @@ const startPage = {
       ${planCard}
       ${nextRows.length ? group('Als Nächstes', nextRows) : ''}
       ${brainHeroCard()}
-      <h3 class="ghead">Werkzeuge</h3>
-      <button class="gc-banner" id="gc-start">${ic('wand')}<span><b>Gebiet prüfen</b><small>Gebiet von heute einzeichnen – die KI bewertet es sofort</small></span>${ic('chevR', 'chev')}</button>
-      ${dorfBanner()}
-      ${axBanner()}
+      ${group('Werkzeuge', [
+        row({ attrs: 'id="gc-start"', icon: 'wand', color: 'linear-gradient(135deg,#7c5cff,#22b8e8)', title: 'Gebiet prüfen', sub: 'Gebiet von heute einzeichnen – die KI bewertet es sofort', chev: true }),
+        ...((A.doerfer || []).length ? [(() => { const L = A.doerfer, n = L.filter(d => d.nug).length; return row({ attrs: 'id="dorf-open"', icon: 'house', color: 'linear-gradient(135deg,#ffb340,#f08a00)', title: n ? `${n} Nugget-${n === 1 ? 'Dorf' : 'Dörfer'} unberührt` : `${L.length} unberührte Dörfer`, sub: `${L.length} Orte mit mindestens ${DORF_MIN} guten Türen, in denen noch niemand war`, chev: true }); })()] : []),
+        row({ attrs: 'id="ax-orte"', icon: 'chart', color: 'linear-gradient(135deg,#3a7bd5,#2c4fa0)', title: 'Orte analysieren', sub: 'Jede Stadt, jedes Dorf – ausgewertet bis auf die Straße', chev: true }),
+      ], '').replace('class="group"', 'class="group tools"')}
       ${free.length ? `<h3 class="ghead">Beste freie Nuggets<button class="linkbtn ghead-a" data-go="gebiete">Alle</button></h3><div class="group tlist">${free.map((t, i) => terrRow(t, i, { rank: i + 1 })).join('')}</div>` : ''}`;
     $('#hd-sky', el).onclick = () => { Time.enter(); };
     bindBrainHero(el);
