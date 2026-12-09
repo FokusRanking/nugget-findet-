@@ -2479,7 +2479,7 @@ const NG = (() => {
   /** Grenzbögen der Abschnittsflächen (NFA1): Punkte im 4-m-Raster, links/rechts je ein Abschnitt (−1 = keiner).
    *  Jeder Bogen wird einmal leicht gerundet (Endpunkte fest) – so bleiben gemeinsame Grenzen deckungsgleich. */
   let AREA_TOL = 1.6, AREA_CHAIKIN = true;
-  const PCFG = { cutMajor: .35, inertia: 1, sizeIn: .15, sizeOut: 8, sweeps: 30, grow: 3, secHard: true, starts: 4, regrow: 2, kmax: 10 };
+  const PCFG = { shapeMode: 'houses', cutMajor: .35, inertia: 1, sizeIn: .15, sizeOut: 8, sweeps: 30, grow: 3, secHard: true, starts: 4, regrow: 2, kmax: 10 };
   const partCfg = (o) => Object.assign(PCFG, o);
   const areaStyle = (tol, ch) => { AREA_TOL = tol; AREA_CHAIKIN = ch; };
   function arcDP(P, tol) {
@@ -2597,6 +2597,108 @@ const NG = (() => {
     const adj = new Int32Array(deg[nu]), aflag = new Uint8Array(deg[nu]), alen = new Float32Array(deg[nu]), ablen = new Float32Array(deg[nu]), pos = deg.slice(0, nu);
     for (const [u, v, bl, f] of E) { const l = Math.hypot(ux[u] - ux[v], uy[u] - uy[v]) || 1; adj[pos[u]] = v; aflag[pos[u]] = f; ablen[pos[u]] = bl; alen[pos[u]++] = l; adj[pos[v]] = u; aflag[pos[v]] = f; ablen[pos[v]] = bl; alen[pos[v]++] = l; }
     return (U.prep = { nu, uw, ux, uy, ucell, aw, uaS, uaL, caS, caL, adjS: deg, adj, aflag, alen, ablen, cellU, cellUnit, nadr });
+  }
+  /** Masterplan Phase 2–3: Zuschnitt auf ganzen Straßenzügen.
+   *  1. Abschnitte derselben Straße, die ohne Sperre (Bahn, Bundes-/Landesstraße) aneinanderstoßen, werden ein Straßenzug.
+   *  2. Ein Straßenzug bis zum Tagespensum bleibt ganz; längere werden an Kreuzungen in gleich große Stücke geteilt.
+   *  3. Der bewährte Zuschnitt (Viertel, Wachsen, Feinschliff, Reste) läuft auf diesen Straßenzügen.
+   *  4. Ein Gebiet ist zu Fuß zusammenhängend: abgetrennte Stücke gehen an den Nachbarn, mit dem sie die längste Grenze teilen. */
+  function partitionStreets(D, P, elig, minD, maxD) {
+    const U = D.UN, S = U.street; if (!S || !P.uaS) return null;
+    const nu = P.nu, target = (minD + maxD) / 2;
+    const hardE = (k) => (P.aflag[k] & 1) || (PCFG.secHard && (P.aflag[k] & 8));
+    const pass = (k) => !hardE(k) && !(P.aflag[k] & 4 && P.alen[k] > 150);
+    const ok = (u) => elig[u] && P.uw[u] > 0;
+    // Mehrheitsstraße je Abschnitt (nach Türgewicht)
+    const ust = new Int32Array(nu).fill(-1);
+    for (let u = 0; u < U.nu; u++) { const m = new Map(); let best = -1, bw = 0; for (let k = P.uaS[u]; k < P.uaS[u + 1]; k++) { const a = P.uaL[k], st = S[a]; if (st < 0) continue; const w = (m.get(st) || 0) + (P.aw[a] || 1e-3); m.set(st, w); if (w > bw) { bw = w; best = st; } } ust[u] = best; }
+    // 1) Straßenzüge: Abschnitte derselben Straße im selben Viertel (ohne Sperre dazwischen), Häuser höchstens 250 m auseinander
+    const par = new Int32Array(nu); for (let u = 0; u < nu; u++) par[u] = u;
+    const find = (x) => { while (par[x] !== x) { par[x] = par[par[x]]; x = par[x]; } return x; };
+    const vt = new Int32Array(nu).fill(-1); let nv = 0;   // Viertel: Zusammenhang über passierbare Kanten
+    for (let s0 = 0; s0 < nu; s0++) { if (!ok(s0) || vt[s0] >= 0) continue; const st = [s0]; vt[s0] = nv; while (st.length) { const u = st.pop(); for (let k = P.adjS[u]; k < P.adjS[u + 1]; k++) { const v = P.adj[k]; if (vt[v] < 0 && ok(v) && pass(k)) { vt[v] = nv; st.push(v); } } } nv++; }
+    const byKey = new Map(); for (let u = 0; u < U.nu; u++) { if (ust[u] < 0 || !ok(u)) continue; const key = vt[u] * 1e6 + ust[u]; let g = byKey.get(key); if (!g) byKey.set(key, g = []); g.push(u); }
+    const LINK = 250 * 250;
+    for (const g of byKey.values()) {
+      if (g.length < 2) continue;
+      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) {
+        const a = g[i], b = g[j]; if (find(a) === find(b)) continue;
+        if ((P.ux[a] - P.ux[b]) ** 2 + (P.uy[a] - P.uy[b]) ** 2 > 1500 * 1500) continue;
+        let near = false;
+        for (let p1 = P.uaS[a]; p1 < P.uaS[a + 1] && !near; p1++) { const x1 = U.x[P.uaL[p1]], y1 = U.y[P.uaL[p1]]; for (let p2 = P.uaS[b]; p2 < P.uaS[b + 1]; p2++) { const q2 = P.uaL[p2]; if ((U.x[q2] - x1) ** 2 + (U.y[q2] - y1) ** 2 <= LINK) { near = true; break; } } }
+        if (near) par[find(b)] = find(a);
+      }
+    }
+    const groups = new Map(); for (let u = 0; u < nu; u++) { const r = find(u); let g = groups.get(r); if (!g) groups.set(r, g = []); g.push(u); }
+    // 2) Lange Straßenzüge an Abschnittsgrenzen (Kreuzungen) teilen: entlang der Hauptrichtung ordnen, gleich große Stücke
+    const sn = new Int32Array(nu).fill(-1), members = [];
+    const add = (L) => { const id = members.length; members.push(L); for (const u of L) sn[u] = id; return id; };
+    for (const g of groups.values()) {
+      let W = 0; for (const u of g) W += P.uw[u];
+      if (g.length === 1 || W <= maxD) { add(g); continue; }
+      let mx = 0, my = 0; for (const u of g) { mx += P.ux[u]; my += P.uy[u]; } mx /= g.length; my /= g.length;
+      let sxx = 0, syy = 0, sxy = 0; for (const u of g) { const dx = P.ux[u] - mx, dy = P.uy[u] - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+      const th = .5 * Math.atan2(2 * sxy, sxx - syy), ex = Math.cos(th), ey = Math.sin(th);
+      const order = g.slice().sort((a, b) => ((P.ux[a] - mx) * ex + (P.uy[a] - my) * ey) - ((P.ux[b] - mx) * ex + (P.uy[b] - my) * ey));
+      const k = Math.max(2, Math.ceil(W / (target * .6))), step = W / k; let cur = [], acc = 0; const ids = [];
+      for (const u of order) { cur.push(u); acc += P.uw[u]; if (acc >= step * .95) { ids.push(add(cur)); cur = []; acc = 0; } }
+      if (cur.length) { if (acc < step * .4 && ids.length) { const last = members[ids[ids.length - 1]]; for (const u of cur) { last.push(u); sn[u] = ids[ids.length - 1]; } } else add(cur); }
+    }
+    // 3) Verdichteter Graph
+    const N2 = members.length, uw = new Float64Array(N2), ux = new Float64Array(N2), uy = new Float64Array(N2), el2 = new Uint8Array(N2);
+    members.forEach((L, i) => { let w = 0, x = 0, y = 0, ew = 0; for (const u of L) { const a = Math.max(P.uw[u], 1e-3); w += P.uw[u]; x += P.ux[u] * a; y += P.uy[u] * a; ew += a; if (ok(u)) el2[i] = 1; } uw[i] = w; ux[i] = x / ew; uy[i] = y / ew; });
+    const E = new Map();
+    for (let u = 0; u < nu; u++) for (let k = P.adjS[u]; k < P.adjS[u + 1]; k++) {
+      const v = P.adj[k]; if (v <= u) continue; const a = sn[u], b = sn[v]; if (a === b) continue;
+      const key = a < b ? a * N2 + b : b * N2 + a; let e = E.get(key); if (!e) E.set(key, e = { a: Math.min(a, b), b: Math.max(a, b), bl: 0, pf: -1, pbl: -1, hf: P.aflag[k], len: Infinity, plen: Infinity });
+      if (pass(k)) { e.bl += P.ablen[k]; if (P.ablen[k] > e.pbl) { e.pbl = P.ablen[k]; e.pf = P.aflag[k] & ~4; } e.plen = Math.min(e.plen, P.alen[k]); } else { e.len = Math.min(e.len, P.alen[k]); if (!e.bl) e.bl = Math.max(e.bl, 0); }
+    }
+    const deg = new Int32Array(N2 + 1); for (const e of E.values()) { deg[e.a + 1]++; deg[e.b + 1]++; } for (let i = 0; i < N2; i++) deg[i + 1] += deg[i];
+    const M2 = deg[N2], adj = new Int32Array(M2), aflag = new Uint8Array(M2), alen = new Float32Array(M2), ablen = new Float32Array(M2), pos = deg.slice(0, N2);
+    for (const e of E.values()) { const pf = e.pf >= 0, f = pf ? e.pf : e.hf, L = pf ? e.plen : e.len, B = pf ? Math.max(e.bl, 4) : 4; for (const [x, y] of [[e.a, e.b], [e.b, e.a]]) { adj[pos[x]] = y; aflag[pos[x]] = f; alen[pos[x]] = L; ablen[pos[x]++] = B; } }
+    const P2 = { nu: N2, uw, ux, uy, adjS: deg, adj, aflag, alen, ablen };
+    const parts2 = partitionUnits(D, P2, el2, minD, maxD);
+    P.sdbg = { sn, vt, ust, members };
+    let parts = parts2.map(L => { const o = []; for (const i of L) for (const u of members[i]) if (ok(u) || el2[i]) o.push(u); return o; }).filter(L => L.length);
+    // 4) Zusammenhang zu Fuß: abgetrennte Stücke an den Nachbarn mit der längsten gemeinsamen Grenze
+    const part = new Int32Array(nu).fill(-1); parts.forEach((L, i) => { for (const u of L) part[u] = i; });
+    P.sdbg.part0 = Int32Array.from(part);
+    for (let round = 0; round < 3; round++) {
+      let moved = 0;
+      parts.forEach((L, i) => {
+        if (L.length < 2) return;
+        const comp = new Map(); let nc = 0;
+        // verbunden: über passierbare Kanten ODER als Abschnitte desselben Straßenzugs (entlang der Straße)
+        for (const u0 of L) { if (comp.has(u0)) continue; const st = [u0]; comp.set(u0, nc); while (st.length) { const u = st.pop(); for (let k = P.adjS[u]; k < P.adjS[u + 1]; k++) { const v = P.adj[k]; if (part[v] === i && !comp.has(v) && pass(k)) { comp.set(v, nc); st.push(v); } } for (const v of members[sn[u]]) if (part[v] === i && !comp.has(v)) { comp.set(v, nc); st.push(v); } } nc++; }
+        if (nc < 2) return;
+        const wc = new Float64Array(nc); for (const u of L) wc[comp.get(u)] += P.uw[u]; let main = 0; for (let c = 1; c < nc; c++) if (wc[c] > wc[main]) main = c;
+        for (let c = 0; c < nc; c++) {
+          if (c === main) continue; const piece = L.filter(u => comp.get(u) === c), sc = new Map();
+          for (const u of piece) for (let k = P.adjS[u]; k < P.adjS[u + 1]; k++) { const j = part[P.adj[k]]; if (j >= 0 && j !== i && pass(k)) sc.set(j, (sc.get(j) || 0) + Math.max(P.ablen[k], 4)); }
+          let bj = -1, bs = 0; for (const [j, w] of sc) if (w > bs) { bs = w; bj = j; }
+          if (bj < 0) continue;
+          for (const u of piece) { part[u] = bj; parts[bj].push(u); } parts[i] = parts[i].filter(u => part[u] === i); moved++;
+        }
+      });
+      if (!moved) break;
+    }
+    // 5) Streulage: was zu Fuß nicht am Gebiet hängt und unter 25 Türen bleibt (Einzelhaus hinter dem Feld), gehört zu keinem Gebiet
+    const STREU = 25; let streu = 0;
+    parts = parts.map((L, i) => {
+      if (L.length < 2) return L;
+      const comp = new Map(); let nc = 0;
+      for (const u0 of L) { if (comp.has(u0)) continue; const st = [u0]; comp.set(u0, nc); while (st.length) { const u = st.pop(); for (let k = P.adjS[u]; k < P.adjS[u + 1]; k++) { const v = P.adj[k]; if (part[v] === i && !comp.has(v) && pass(k)) { comp.set(v, nc); st.push(v); } } for (const v of members[sn[u]]) if (part[v] === i && !comp.has(v)) { comp.set(v, nc); st.push(v); } } nc++; }
+      if (nc < 2) return L;
+      const wc = new Float64Array(nc); for (const u of L) wc[comp.get(u)] += P.uw[u]; let main = 0; for (let c = 1; c < nc; c++) if (wc[c] > wc[main]) main = c;
+      // kleine Stücke bleiben, wenn sie den Hauptteil berühren oder höchstens 250 m entfernt liegen (Häuschen gleich hinter der Hauptstraße)
+      const mainU = L.filter(u => comp.get(u) === main), near = new Uint8Array(nc);
+      for (const u of L) { const c = comp.get(u); if (c === main || near[c] || wc[c] >= STREU) continue;
+        for (let k = P.adjS[u]; k < P.adjS[u + 1]; k++) if (comp.get(P.adj[k]) === main) { near[c] = 1; break; }   // berührt den Hauptteil (auch über eine Hauptstraße)
+        if (!near[c]) for (const m of mainU) if ((P.ux[u] - P.ux[m]) ** 2 + (P.uy[u] - P.uy[m]) ** 2 <= 250 * 250) { near[c] = 1; break; } }
+      return L.filter(u => { const c = comp.get(u); if (c === main || wc[c] >= STREU || near[c]) return true; part[u] = -1; streu += P.uw[u]; return false; });
+    });
+    P.sdbg.streu = streu;
+    return parts.filter(L => L.length);
   }
   /** Gebietszuschnitt wie bei einer Wahlkreiseinteilung.
    *  1. Natürliche Viertel: Abschnitte, die ohne Bahn, Bundes- oder Hauptstraße dazwischen aneinandergrenzen.
@@ -2772,12 +2874,20 @@ const NG = (() => {
       for (let k = P.caS[c]; k < P.caS[c + 1]; k++) { const a = P.caL[k]; put(U.x[a], U.y[a], addrT[a]); }
       const cu = P.cellUnit[c]; if (cu >= 0) { const l = P.cellTerr ? P.cellTerr[c] : -1; for (const [ox, oy] of [[-25, -25], [25, -25], [-25, 25], [25, 25], [0, 0]]) put(D.x[c] + ox, D.y[c] + oy, l); }
     }
-    // Lücken entlang der Straße schließen: jede Adresse mit ihrer nächsten Adresse desselben Gebiets (bis 160 m) verbinden
-    const ox = own.map(a => U.x[a]), oy = own.map(a => U.y[a]);
-    for (let p = 0; p < own.length; p++) {
-      let bj = -1, bd = 160 * 160; for (let j = 0; j < own.length; j++) { if (j === p) continue; const d2 = (ox[j] - ox[p]) ** 2 + (oy[j] - oy[p]) ** 2; if (d2 < bd && d2 > 400) { bd = d2; bj = j; } }
-      if (bj < 0) continue; const L = Math.sqrt(bd), n = Math.ceil(L / (G * .8));
-      for (let k = 1; k < n; k++) { const x = ox[p] + (ox[bj] - ox[p]) * k / n, y = oy[p] + (oy[bj] - oy[p]) * k / n, i = Math.round(x / G) - gx0 + (Math.round(y / G) - gy0) * w; if (i >= 0 && i < lab.length && dd[i] !== 0) { lab[i] = tid; dd[i] = 1; q.push(i); } }
+    // Lücken schließen: alle Häuser des Gebiets über einen minimalen Spannbaum verbinden (Kanten bis 250 m),
+    // damit ein zu Fuß zusammenhängendes Gebiet auch als eine Fläche erscheint (Masterplan Phase 4)
+    const ox = own.map(a => U.x[a]), oy = own.map(a => U.y[a]), no = own.length;
+    if (no > 1 && no <= 3000) {
+      const inT = new Uint8Array(no), best = new Float64Array(no).fill(Infinity), from = new Int32Array(no).fill(-1); best[0] = 0;
+      for (let it = 0; it < no; it++) {
+        let p = -1, bv = Infinity; for (let k = 0; k < no; k++) if (!inT[k] && best[k] < bv) { bv = best[k]; p = k; }
+        if (p < 0) { for (let k = 0; k < no; k++) if (!inT[k]) { p = k; break; } best[p] = 0; from[p] = -1; }
+        inT[p] = 1;
+        const f = from[p];
+        if (f >= 0 && best[p] <= 250 * 250 && best[p] > 400) { const L = Math.sqrt(best[p]), n = Math.ceil(L / (G * .8));
+          for (let k = 1; k < n; k++) { const x = ox[f] + (ox[p] - ox[f]) * k / n, y = oy[f] + (oy[p] - oy[f]) * k / n, ii = Math.round(x / G) - gx0 + (Math.round(y / G) - gy0) * w; if (ii >= 0 && ii < lab.length && dd[ii] !== 0) { lab[ii] = tid; dd[ii] = 1; q.push(ii); } } }
+        for (let k = 0; k < no; k++) { if (inT[k]) continue; const d2 = (ox[k] - ox[p]) ** 2 + (oy[k] - oy[p]) ** 2; if (d2 < best[k]) { best[k] = d2; from[k] = p; } }
+      }
     }
     for (let qi = 0; qi < q.length; qi++) {
       const i = q[qi], d = dd[i]; if (d >= R) continue; const x = i % w, y = (i / w) | 0;
@@ -2813,7 +2923,7 @@ const NG = (() => {
       pts.push(pts[0]); return pts; };
     const toLL = (p) => { const [lo, la] = inverse((gx0 + p[0] - .5) * G, (gy0 + p[1] - .5) * G); return [Math.round(lo * 1e5) / 1e5, Math.round(la * 1e5) / 1e5]; };
     const outers = [], holes = [];
-    for (const r of rings) { const A_ = area(r); if (A_ > 0 ? A_ < 9 : -A_ < 5) continue; (A_ > 0 ? outers : holes).push(r); }
+    for (const r of rings) { const A_ = area(r); if (A_ > 0 ? A_ < 9 : -A_ < 30) continue; (A_ > 0 ? outers : holes).push(r); }   // Löcher unter ~4.300 m² (Garten, Hof) füllen
     const inside = (pt, r) => { let c = false; for (let a = 0, b = r.length - 1; a < r.length; b = a++) { const [xi, yi] = r[a], [xj, yj] = r[b]; if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) c = !c; } return c; };
     const polys = outers.map(o => [o]);
     for (const hr of holes) { const host = polys.find(pp => inside([hr[0][0] + .01, hr[0][1] + .01], pp[0])); if (host) host.push(hr); }
@@ -2830,7 +2940,7 @@ const NG = (() => {
       for (let a = 0; a < U.N; a++) { const c = U.cell[a]; if (c >= 0 && eligible[c]) ew[U.unitOf[a]] += P.aw[a]; }
       P.cellU.forEach((i, k) => { if (eligible[i]) ew[U.nu + k] = P.uw[U.nu + k]; });
       const elig = new Uint8Array(P.nu); for (let u = 0; u < P.nu; u++) elig[u] = P.uw[u] > 0 && ew[u] >= .5 * P.uw[u] ? 1 : 0;
-      parts = partitionUnits(D, P, elig, minD, maxD);
+      parts = partitionStreets(D, P, elig, minD, maxD) || partitionUnits(D, P, elig, minD, maxD);
       P.cache = { key, parts };
     }
     const blocked = ctx.blocked || null, out = [], addrT = new Int32Array(U.N).fill(-1), cellTerr = new Int32Array(D.n).fill(-1), cellBest = new Float32Array(D.n), codes = new Set();
@@ -2858,7 +2968,8 @@ const NG = (() => {
     P.cellTerr = cellTerr;
     // Umrisse: exakt aus den gemeinsamen Grenzbögen der Abschnittsflächen; ohne Flächendaten die Rasternäherung
     let shapes = null;
-    if (D.AR) { const ut = new Int32Array(P.nu).fill(-1); for (const g of lists) if (g.t) for (const u of g.L) ut[u] = g.t.idx; try { shapes = shapesFromArcs(D.AR, ut, out.length); } catch (e) { shapes = null; } }
+    // Masterplan Phase 4: Umriss entlang der Häuser (Standard). Die Abschnittsflächen reichen über Brachland und zerfallen in Inseln.
+    if (D.AR && PCFG.shapeMode === 'arcs') { const ut = new Int32Array(P.nu).fill(-1); for (const g of lists) if (g.t) for (const u of g.L) ut[u] = g.t.idx; try { shapes = shapesFromArcs(D.AR, ut, out.length); } catch (e) { shapes = null; } }
     for (const g of lists) if (g.t) g.t.shape = shapes && shapes[g.t.idx] && shapes[g.t.idx].length ? shapes[g.t.idx] : shapeOf(D, P, g.t.idx, addrT, g.ai, g.L.filter(u => u >= U.nu).map(u => P.ucell[u]));
     return { T: out, terrOf: cellTerr };
   }
@@ -3298,7 +3409,7 @@ const NG = (() => {
     return Math.ceil(((t - y0) / 86400000 + 1) / 7);
   }
 
-  return { analyzeUnits, partitionUnits, decodeUnits, decodeAreas, areaStyle, partCfg, shapesFromArcs, unitPrep, forward, inverse, decode, staticFactors, dynamicFactors, cellScores, cellFactors, buildTerritories, analyze, composite, calibrate, topShare, makeCalib, robustness, findZones, GAMMA, SHRINK_K, CAL_P, CAL_Y, describeTerritory, explain, outline, overpassUrl, parseAddresses, walkList, contactsToCells, territoriesCsv, walkCsv, territoriesGeoJSON, isoWeek, FACTORS, PROFILES, TYPE_VALUES, TYPE_LABEL, TG, YK, YMID, norm, doorDensityScore, streetEffScore, travelScore, activeWeights, forecast, visitTimes, confidence, decodeAddresses, territoryAddresses, mainStreets, profileOf };
+  return { analyzeUnits, partitionUnits, partitionStreets, decodeUnits, decodeAreas, areaStyle, partCfg, shapesFromArcs, unitPrep, forward, inverse, decode, staticFactors, dynamicFactors, cellScores, cellFactors, buildTerritories, analyze, composite, calibrate, topShare, makeCalib, robustness, findZones, GAMMA, SHRINK_K, CAL_P, CAL_Y, describeTerritory, explain, outline, overpassUrl, parseAddresses, walkList, contactsToCells, territoriesCsv, walkCsv, territoriesGeoJSON, isoWeek, FACTORS, PROFILES, TYPE_VALUES, TYPE_LABEL, TG, YK, YMID, norm, doorDensityScore, streetEffScore, travelScore, activeWeights, forecast, visitTimes, confidence, decodeAddresses, territoryAddresses, mainStreets, profileOf };
 })();
 
 </script>
@@ -3590,9 +3701,9 @@ const DEFAULT_AGENCY = {
 const DEFAULT_CFG = {
   profile: 'familien', weights: { ...NG.PROFILES.familien.w },
   typePref: 'alle', ortPref: 'neutral', maxMin: RG.id === 'md' ? 95 : 70, minScore: 60, scoreHi: 100, onlyNug: false, regionSel: 'kv', heatOpacity: .9,
-  size: [100, 140], topN: 20, onlyFresh: false, heat: 'gebiet', sort: 'brain', hideBestand: true,
+  size: [150, 210], topN: 20, onlyFresh: false, heat: 'gebiet', sort: 'brain', hideBestand: true,
   show: { harz: false, terr: true, claims: true, joh: true, labels: true, bld: true, iso: false, ngo: false, bestand: true, mosaic: true, zones: true, addr: true },
-  map3d: false, appearance: 'auto', cfgVersion: 17,
+  map3d: false, appearance: 'auto', cfgVersion: 18,
 };
 // Startzeit je Jahreszeit: im Winterhalbjahr früher beginnen, damit vor der Dunkelheit genug Zeit bleibt
 const DEFAULT_PLAN = { start: null, weeks: 2, teams: ['Team 1', 'Team 2'], days: [1, 2, 3, 4, 5, 6], startTime: sunTimes(new Date()).dst ? '15:30' : '13:30', satTime: '10:00', joint: true, daylight: true };
@@ -3639,6 +3750,7 @@ if ((A.cfg.cfgVersion || 1) < 11) { A.cfg.cfgVersion = 11; A.cfg.minScore = Math
 if ((A.cfg.cfgVersion || 1) < 14) { A.cfg.cfgVersion = Math.max(A.cfg.cfgVersion || 1, 14); if (RG.id === 'md') { A.cfg.maxMin = 95; if (A.cfg.regionSel === 'kv' || !A.cfg.regionSel) A.cfg.regionSel = 'kv'; } } // ganzes Verbandsgebiet Magdeburg/Börde/Harz inkl. Jerichower Land und Salzlandkreis
 if ((A.cfg.cfgVersion || 1) < 15) { A.cfg.cfgVersion = Math.max(A.cfg.cfgVersion || 1, 15); if (RG.id === 'md' && new Date().toISOString().slice(0, 10) <= '2026-11-28') { A.cfg.regionPrev = A.cfg.regionSel || 'kv'; A.cfg.regionSel = 'p:Halberstadt|Quedlinburg'; } } // Fokus Harz-Woche
 if ((A.cfg.cfgVersion || 1) < 17) { A.cfg.cfgVersion = 17; A.cfg.show.harz = false; } // Halberstadt/Quedlinburg: Score überall statt Gebieten
+if ((A.cfg.cfgVersion || 1) < 18) { A.cfg.cfgVersion = 18; if (A.cfg.size && A.cfg.size[0] === 100 && A.cfg.size[1] === 140) A.cfg.size = [150, 210]; } // Tagespensum: 7 h an der Tür ≈ 180 Türen je Fundraiser
 if ((A.cfg.cfgVersion || 1) < 16) { A.cfg.cfgVersion = 16; if (A.cfg.regionSel === 'p:Halberstadt|Quedlinburg') A.cfg.regionSel = A.cfg.regionPrev || 'kv'; } // Fokus wieder auf die ganze Region – Harz-Plan bleibt abrufbar
 if (RG.id === 'md' && A.cfg.regionSel === 'p:Halberstadt|Quedlinburg' && new Date().toISOString().slice(0, 10) > '2026-11-30') { A.cfg.regionSel = A.cfg.regionPrev || 'kv'; } // nach der Woche zurück
 for (const f of NG.FACTORS) if (A.cfg.weights[f.k] === undefined) A.cfg.weights[f.k] = NG.PROFILES[A.cfg.profile].w[f.k];
@@ -4113,7 +4225,7 @@ async function loadData() {
     if (unitsU) {
       const UN = NG.decodeUnits(new Uint8Array(await gunzipBytes(unitsU)));
       if (UN.N === A.AD.n) {
-        A.D.UN = { ...UN, cell: A.AD.cell, x: A.AD.x, y: A.AD.y }; Engine.units(A.D.UN);
+        A.D.UN = { ...UN, cell: A.AD.cell, x: A.AD.x, y: A.AD.y, street: A.AD.street }; Engine.units(A.D.UN);
         const ar = UN.v2 ? await areasP : null;
         if (ar) { const buf = await gunzipBytes(ar); Engine.areas(buf); }
       }
@@ -4179,7 +4291,7 @@ const Engine = {
       } catch (e) { this.fallback(e.message); resolve(); }
     });
   },
-  units(UN) { this.readyP.then(() => { if (this.mode === 'worker' && this.w) this.w.postMessage({ type: 'units', un: { N: UN.N, nu: UN.nu, v2: UN.v2, unitOf: UN.unitOf, eu: UN.eu, ev: UN.ev, ew: UN.ew, ef: UN.ef, el: UN.el, cell: UN.cell, x: UN.x, y: UN.y } }); }); },
+  units(UN) { this.readyP.then(() => { if (this.mode === 'worker' && this.w) this.w.postMessage({ type: 'units', un: { N: UN.N, nu: UN.nu, v2: UN.v2, unitOf: UN.unitOf, eu: UN.eu, ev: UN.ev, ew: UN.ew, ef: UN.ef, el: UN.el, cell: UN.cell, x: UN.x, y: UN.y, street: UN.street } }); }); },
   /** Grenzbögen: im Worker dekodieren (spart den Hauptthread); ohne Worker hier */
   areas(buf) {
     this.readyP.then(() => {
@@ -6597,7 +6709,7 @@ function openFilter() {
           `<div class="row"><span class="rmain"><span class="rt">Mindestens</span><span class="rs">Haustüren je Gebiet</span></span>${stepper('f-smin', c.size[0], 40, 300, 10)}</div>`,
           `<div class="row"><span class="rmain"><span class="rt">Höchstens</span></span>${stepper('f-smax', c.size[1], 60, 400, 10)}</div>`,
           `<div class="row col"><span class="rt">Vorschläge in der Liste</span>${seg('f-topn', [[10, 'Top 10'], [20, 'Top 20'], [50, 'Top 50']], c.topN, 'full')}</div>`,
-        ], '100–140 Türen entsprechen etwa einem Einsatztag für ein Zweierteam.')}
+        ], '150–210 Türen füllen einen Fundraiser-Tag mit rund 7 Stunden an der Tür (26 Türen je Stunde).')}
         <h3 class="ghead">Gewichtung</h3>
         <div class="group weights">${NG.FACTORS.map(f => `<div class="row col wrow"><div class="sl-h"><label for="w-${f.k}"><i style="background:${FCOL(f.k)}"></i>${f.l}${f.k === 'satt' && !(A.Dy && A.Dy.hasSatt) ? ' <small>inaktiv</small>' : ''}</label><output id="w-${f.k}-o" class="num">${c.weights[f.k]}</output></div><input type="range" id="w-${f.k}" min="0" max="50" step="1" value="${c.weights[f.k]}" style="--c:${FCOL(f.k)}"><p class="hint">${esc(f.d)}</p></div>`).join('')}</div>
         <p class="gfoot">Gewichte wirken relativ zueinander. Der Score bleibt immer zwischen 0 und 100.</p>`;
