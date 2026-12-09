@@ -58,3 +58,9 @@ Apple-Erstanbieter-App (Karten, Wo ist?, Fitness) – ruhig, präzise, tief – 
 - Screenshots bei 390 × 844 (hell/dunkel), 430 × 932 und 1280 × 800.
 - Startbildschirm in drei Phasen (früh, Mitte, Abschluss) ansehen.
 - Konsole ohne neue Fehler; Service-Worker-Version erhöht.
+
+## 9. Simulation (Pflicht vor jeder Veröffentlichung)
+`design/qa-sim.py` spielt 13 Abläufe durch (Heute, Gebiete, Gebietsdetail, Mission, Mehr, Ebenen, Legende,
+Tagesverlauf, Gebiet prüfen, Standort, Brain) und prüft je Bildschirm: Tippflächen ≥ 44 pt (sichtbar
+oder unsichtbar erweitert), abgeschnittene Texte, Schrift < 11 px, Überlauf, Konsolenfehler, Escape schließt Dialoge.
+Aufruf: `python3 design/qa-sim.py 390 844 light m` (Server auf Port 8765), dazu `1280 800 dark d`.
