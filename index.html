@@ -1962,6 +1962,25 @@ button.card:active,.card[role="button"]:active,.card.gc-cta:active{transform:sca
 .content.stg > :nth-child(2){animation-delay:.035s}.content.stg > :nth-child(3){animation-delay:.07s}.content.stg > :nth-child(4){animation-delay:.105s}
 .content.stg > :nth-child(5){animation-delay:.14s}.content.stg > :nth-child(6){animation-delay:.175s}.content.stg > :nth-child(7){animation-delay:.21s}.content.stg > :nth-child(n+8){animation-delay:.245s}
 @media (prefers-reduced-motion:reduce){.content.stg > *{animation:none}.tabbar button::before{transition:none}}
+
+/* ---------- Mein Standort (Apple-Karten-Stil) */
+.mapctl .locbtn{color:var(--blue)}
+.mapctl .locbtn[data-mode="follow"],.mapctl .locbtn[data-mode="heading"]{color:var(--blue)}
+.mapctl .locbtn .ic{width:22px;height:22px;transition:transform .45s var(--spring)}
+.mapctl .locbtn[data-mode="heading"] .ic{transform:scale(1.04)}
+.mapctl .locbtn.busy .ic{animation:pulse 1s ease-in-out infinite}
+.medot{--acc:0px;position:relative;width:24px;height:24px;padding:0;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.medot i{position:absolute;left:50%;top:50%;border-radius:50%;pointer-events:none}
+.md-acc{width:var(--acc);height:var(--acc);margin:calc(var(--acc) / -2) 0 0 calc(var(--acc) / -2);background:rgba(0,122,255,.12);box-shadow:inset 0 0 0 1px rgba(0,122,255,.28);transition:width .5s var(--ease),height .5s var(--ease),margin .5s var(--ease),opacity .3s}
+.medot.noacc .md-acc{opacity:0}
+.md-core{width:16px;height:16px;margin:-8px 0 0 -8px;background:var(--blue);box-shadow:0 0 0 3px #fff,0 1px 7px rgba(0,0,0,.35);transition:background .4s}
+.md-pulse{width:16px;height:16px;margin:-8px 0 0 -8px;background:var(--blue);opacity:.3;animation:mdPulse 2.4s cubic-bezier(.2,.6,.3,1) infinite}
+@keyframes mdPulse{0%{transform:scale(1);opacity:.35}100%{transform:scale(3.4);opacity:0}}
+.md-cone{width:86px;height:86px;margin:-43px 0 0 -43px;background:conic-gradient(from -32deg,rgba(0,122,255,.42),rgba(0,122,255,0) 64deg,transparent 64deg);-webkit-mask:radial-gradient(circle,#000 0,#000 34%,transparent 70%);mask:radial-gradient(circle,#000 0,#000 34%,transparent 70%);opacity:0;transition:opacity .35s}
+.medot.hashead .md-cone{opacity:1}
+.medot.stale .md-core{background:#8e8e93}.medot.stale .md-pulse,.medot.stale .md-cone{display:none}.medot.stale .md-acc{background:rgba(142,142,147,.12);box-shadow:inset 0 0 0 1px rgba(142,142,147,.3)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .md-acc{background:rgba(10,132,255,.16)}}
+@media (prefers-reduced-motion:reduce){.md-pulse{animation:none;opacity:0}}
 </style>
 
 <div class="splash" id="loading" role="status" aria-live="polite">
@@ -1983,9 +2002,9 @@ button.card:active,.card[role="button"]:active,.card.gc-cta:active{transform:sca
   <button id="btn-draw" aria-label="Gebiet einzeichnen und prüfen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.2 17.6C4.6 16.4 3 14.4 3 12.2 3 8.2 7 5 12 5s9 3.2 9 7.2c0 3.9-3.9 7-8.8 7.2"/><path d="M8.6 15.4c-1.4.3-2.4 1.4-2.4 2.7 0 1.5 1.3 2.4 2.9 2.4"/><circle cx="8.6" cy="15.4" r="1.2"/></svg></button>
   <button id="btn-layers" aria-label="Karte und Ebenen"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 8.5 4.6L12 12.7 3.5 8.1 12 3.5Z"/><path d="m3.5 12 8.5 4.6 8.5-4.6M3.5 15.9 12 20.5l8.5-4.6"/></svg></button>
   <button id="btn-time" aria-label="Tagesverlauf" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.2V12l3.2 2"/></svg></button>
+  <button id="btn-locate" class="locbtn" data-mode="off" aria-label="Meinen Standort zeigen" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 4.4 4.9 10.6c-.6.3-.6 1.2.1 1.3l6 1.2 1.2 6c.1.7 1 .8 1.3.1L19.6 4.4Z" stroke-width="1.9"/></svg></button>
   
 </div>
-<button id="btn-locate" class="mefab glass" aria-label="Meinen Standort setzen" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.2s-6.6-5.9-6.6-11.2a6.6 6.6 0 0 1 13.2 0c0 5.3-6.6 11.2-6.6 11.2Z"/><circle cx="12" cy="10" r="2.4"/></svg><span>Standort setzen</span></button>
 <button class="legend glass" id="legend" aria-label="Legende – tippen zum Filtern nach Score"></button>
 
 <aside class="sheet" id="sheet" aria-label="Seitenleiste"><div id="stack"></div></aside>
@@ -4927,65 +4946,183 @@ function flyTo(t, opts = {}) {
 }
 function flyToPoint(lon, lat, zoom = 16.5) { if (map) map.easeTo({ center: [lon, lat], zoom, padding: mapInsets(), duration: reduceMotion() ? 0 : 700 }); }
 
-// ---------- Mein Standort
-// GPS ist im claude.ai-Rahmen gesperrt (Permissions-Policy ohne geolocation). Darum ein eigener Standort-Pin:
-// von Hand gesetzt (Fadenkreuz) oder per GPS, wo ein Rahmen es erlaubt. Der Knopf bringt jederzeit dorthin zurück.
+// ---------- Mein Standort (wie Apple Karten: Pfeil im Kontroll-Stapel, blauer Punkt, Genauigkeitskreis, Blickrichtung)
+// Stufen: aus → zeigen → folgen → Blickrichtung. Ziehen an der Karte beendet das Folgen.
+// Wo GPS gesperrt oder nicht erlaubt ist, bleibt das Setzen von Hand (Fadenkreuz) als Rückfallweg.
+const ME_IC = {
+  off: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 4.4 4.9 10.6c-.6.3-.6 1.2.1 1.3l6 1.2 1.2 6c.1.7 1 .8 1.3.1L19.6 4.4Z" stroke-width="1.9"/></svg>',
+  follow: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.6 4.4 4.9 10.6c-.6.3-.6 1.2.1 1.3l6 1.2 1.2 6c.1.7 1 .8 1.3.1L19.6 4.4Z" fill="currentColor" stroke-width="1.9"/></svg>',
+  heading: '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8 17.6 17c.3.7-.5 1.3-1.1.9L12 15l-4.5 2.9c-.6.4-1.4-.2-1.1-.9L12 2.8Z" fill="currentColor" stroke-width="1.6"/><path d="M8 21.2h8" stroke-width="2"/></svg>',
+};
 const Me = {
-  KEY: 'nf.me', pin: null, marker: null, placing: false, ui: null, watch: null, crossFn: null, keyFn: null,
+  KEY: 'nf.me', pin: null, marker: null, dot: null, placing: false, ui: null, watch: null, crossFn: null, keyFn: null,
+  mode: 'off', acc: 0, head: null, headSrc: '', orFn: null, orEv: '', denied: false, userMoving: false, flyUntil: 0, raf: 0, lastRot: 0, bound: false, want: 'show',
   load() { try { const v = JSON.parse(localStorage.getItem(this.KEY) || 'null'); if (v && Number.isFinite(v.lon) && Number.isFinite(v.lat)) this.pin = v; } catch { /* egal */ } },
   save() { try { if (this.pin) localStorage.setItem(this.KEY, JSON.stringify(this.pin)); else localStorage.removeItem(this.KEY); } catch { /* egal */ } },
-  geoMaybe() { if (!navigator.geolocation) return false; try { const fp = document.featurePolicy; if (fp && fp.allowsFeature) return fp.allowsFeature('geolocation'); } catch { /* egal */ } return true; },
+  geoMaybe() { if (!navigator.geolocation || !window.isSecureContext) return false; try { const fp = document.featurePolicy; if (fp && fp.allowsFeature) return fp.allowsFeature('geolocation'); } catch { /* egal */ } return true; },
+  live() { return this.watch !== null && this.pin && this.pin.src === 'gps'; },
   age() {
     if (!this.pin) return ''; const m = Math.round((Date.now() - this.pin.ts) / 60000), d = new Date(this.pin.ts);
-    if (m < 1) return 'gerade eben gesetzt'; if (m < 60) return `vor ${m} min gesetzt`;
-    if (m < 18 * 60) return `um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr gesetzt`;
-    return `am ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })} gesetzt`;
+    if (m < 1) return 'gerade eben'; if (m < 60) return `vor ${m} min`;
+    if (m < 18 * 60) return `um ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
+    return `am ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'numeric' })}`;
   },
   btn() {
-    const b = $('#btn-locate'); if (!b) return; const l = this.placing ? 'Standort hier setzen' : this.pin ? 'Zu meinem Standort' : 'Meinen Standort setzen';
-    b.setAttribute('aria-pressed', this.pin || this.placing ? 'true' : 'false'); b.setAttribute('aria-label', l); b.title = l; b.classList.toggle('set', !!this.pin); b.hidden = this.placing; const sp = b.querySelector('span'); if (sp) sp.textContent = this.pin ? 'Zu mir' : 'Standort setzen';
+    const b = $('#btn-locate'); if (!b) return;
+    const m = this.mode, on = m === 'follow' || m === 'heading';
+    const l = this.placing ? 'Standort hier setzen' : m === 'heading' ? 'Blickrichtung ausschalten' : m === 'follow' ? 'Blickrichtung einschalten' : this.live() ? 'Karte meinem Standort folgen lassen' : 'Meinen Standort zeigen';
+    b.dataset.mode = m; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.setAttribute('aria-label', l); b.title = l; b.hidden = this.placing;
+    const svg = m === 'heading' ? ME_IC.heading : on ? ME_IC.follow : ME_IC.off; if (b.dataset.ic !== svg) { b.dataset.ic = svg; b.innerHTML = svg; }
   },
-  draw() {
-    if (!map) return;
-    if (!this.pin) { this.marker?.remove(); this.marker = null; this.btn(); return; }
-    const ll = [this.pin.lon, this.pin.lat];
-    if (!this.marker) {
-      const el = document.createElement('button'); el.type = 'button'; el.className = 'me mepin'; el.setAttribute('aria-label', 'Mein Standort – tippen für Optionen'); el.innerHTML = '<i></i><b>Ich</b>';
-      el.addEventListener('click', (ev) => { ev.stopPropagation(); this.menu(); });
-      this.marker = new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map);
-    } else this.marker.setLngLat(ll);
-    const el = this.marker.getElement(); el.classList.toggle('gps', this.pin.src === 'gps'); el.classList.toggle('old', Date.now() - this.pin.ts > 12 * 3600e3);
+  setMode(m) {
+    const prev = this.mode; this.mode = m; document.body.classList.toggle('mefollow', m === 'follow' || m === 'heading');
+    if (prev === 'heading' && m !== 'heading') { this.compassOff(); if (map && Math.abs(map.getBearing()) > .5 && m === 'follow') map.easeTo({ bearing: 0, duration: reduceMotion() ? 0 : 450 }); }
+    if (m === 'follow' || m === 'heading') { try { map.setPadding(mapInsets()); } catch { /* egal */ } }
+    this.btn(); this.styleDot();
+  },
+  bind() {
+    if (this.bound || !map) return; this.bound = true;
+    map.on('dragstart', (e) => { if (e.originalEvent && (this.mode === 'follow' || this.mode === 'heading')) this.setMode(this.live() ? 'show' : 'off'); });
+    map.on('rotatestart', (e) => { if (e.originalEvent && this.mode === 'heading') this.setMode('show'); });
+    map.on('movestart', (e) => { if (e.originalEvent) this.userMoving = true; });
+    map.on('moveend', () => { if (this.userMoving) { this.userMoving = false; this.kick(); } });
+    map.on('zoom', () => this.accSize());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && this.live()) this.kick(); });
+  },
+  // ---------- Darstellung
+  drawDot() {
+    if (!map) return; this.bind();
+    const gps = this.pin && this.pin.src === 'gps';
+    if (!gps && this.dot) { this.dot.remove(); this.dot = null; }
+    if (this.pin && !gps) {   // von Hand gesetzt: Stecknadel „Ich“
+      const ll = [this.pin.lon, this.pin.lat];
+      if (!this.marker) {
+        const el = document.createElement('button'); el.type = 'button'; el.className = 'me mepin'; el.setAttribute('aria-label', 'Mein Standort – tippen für Optionen'); el.innerHTML = '<i></i><b>Ich</b>';
+        el.addEventListener('click', (ev) => { ev.stopPropagation(); this.menu(); });
+        this.marker = new maplibregl.Marker({ element: el }).setLngLat(ll).addTo(map);
+      } else this.marker.setLngLat(ll);
+    } else if (this.marker) { this.marker.remove(); this.marker = null; }
+    if (gps) {
+      const ll = [this.pin.lon, this.pin.lat];
+      if (!this.dot) {
+        const el = document.createElement('button'); el.type = 'button'; el.className = 'medot'; el.setAttribute('aria-label', 'Mein Standort');
+        el.innerHTML = '<i class="md-acc"></i><i class="md-cone"></i><i class="md-pulse"></i><i class="md-core"></i>';
+        el.addEventListener('click', (ev) => { ev.stopPropagation(); this.menu(); });
+        this.dot = new maplibregl.Marker({ element: el, rotationAlignment: 'map', pitchAlignment: 'map' }).setLngLat(ll).addTo(map);
+      } else this.dot.setLngLat(ll);
+      this.accSize(); this.styleDot();
+    }
     this.btn();
   },
-  set(lon, lat, src) { this.pin = { lon: +lon.toFixed(6), lat: +lat.toFixed(6), ts: Date.now(), src }; this.save(); this.draw(); },
+  styleDot() {
+    if (!this.dot) return; const el = this.dot.getElement();
+    el.classList.toggle('stale', !this.live() || Date.now() - this.pin.ts > 120000);
+    el.classList.toggle('hashead', this.head != null && (this.headSrc === 'compass' || this.mode === 'heading' || this.headSrc === 'gps'));
+    if (this.head != null) this.dot.setRotation(this.head);
+  },
+  accSize() {
+    if (!this.dot || !map || !this.pin) return;
+    const mpp = 40075016.686 * Math.cos(this.pin.lat * Math.PI / 180) / (512 * Math.pow(2, map.getZoom()));
+    const d = Math.min(1400, 2 * (this.acc || 0) / mpp); const el = this.dot.getElement();
+    el.style.setProperty('--acc', d.toFixed(1) + 'px'); el.classList.toggle('noacc', d < 30);
+  },
+  // ---------- Bedienung
+  async tap() {
+    if (this.placing) { this.confirm(); return; }
+    haptic();
+    if (!this.geoMaybe() || this.denied) { this.manual(); return; }
+    if (!this.live()) { this.start('follow'); return; }
+    if (this.mode === 'off' || this.mode === 'show') { this.setMode('follow'); this.center(true); return; }
+    if (this.mode === 'follow') { if (await this.compassOn()) { this.setMode('heading'); this.kick(); } else this.center(true); return; }
+    this.setMode('follow');
+  },
+  manual() { if (this.pin && this.pin.src === 'hand') { if (this.near()) this.menu(); else this.go(); } else this.place(true); },
+  start(want) {
+    if (!this.geoMaybe()) return;
+    this.want = want; const b = $('#btn-locate'); if (want !== 'show') b?.classList.add('busy');
+    this.stopWatch(); let first = true;
+    const slow = setTimeout(() => { if (first && want !== 'show') toast('Suche GPS-Signal …', { icon: 'pin' }); }, 4000);
+    try {
+      this.watch = navigator.geolocation.watchPosition((p) => {
+        const c = p.coords; this.pin = { lon: +c.longitude.toFixed(6), lat: +c.latitude.toFixed(6), ts: Date.now(), src: 'gps' }; this.acc = c.accuracy || 0;
+        if (Number.isFinite(c.heading) && (c.speed || 0) > 1 && this.headSrc !== 'compass') this.setHead(c.heading, 'gps');
+        this.save(); this.drawDot();
+        if (first) { first = false; clearTimeout(slow); b?.classList.remove('busy'); this.setMode(this.want); if (this.want !== 'show') this.center(true); }
+        else this.kick();
+      }, (err) => {
+        clearTimeout(slow); b?.classList.remove('busy');
+        if (err.code === 1) { this.denied = true; this.stopWatch(); this.setMode('off'); this.drawDot(); if (want !== 'show') this.deniedHint(); }
+        else if (first && want !== 'show') toast('Standort gerade nicht verfügbar – im Freien klappt es meist besser', { kind: 'warn', action: { label: 'Von Hand', fn: () => this.place(false) } });
+      }, { enableHighAccuracy: true, maximumAge: 4000, timeout: 20000 });
+    } catch { clearTimeout(slow); b?.classList.remove('busy'); this.watch = null; this.manual(); }
+  },
+  deniedHint() {
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent);
+    toast(ios ? 'Ortung ist gesperrt. Erlauben unter Einstellungen › Datenschutz › Ortungsdienste › Safari-Websites.' : 'Ortung ist für diese Seite gesperrt. Im Browser über das Schloss neben der Adresse erlauben.', { kind: 'warn', ms: 7000, action: { label: 'Von Hand', fn: () => this.place(false) } });
+  },
+  stopWatch() { if (this.watch !== null) { try { navigator.geolocation.clearWatch(this.watch); } catch { /* egal */ } } this.watch = null; },
+  center(fly) {
+    if (!map || !this.pin) return;
+    const o = { center: [this.pin.lon, this.pin.lat], padding: mapInsets(), duration: reduceMotion() ? 0 : 900, essential: true };
+    if (fly) o.zoom = Math.max(map.getZoom(), 16.5);
+    if (this.mode === 'heading' && this.head != null) o.bearing = this.head;
+    this.flyUntil = performance.now() + o.duration + 60; map.easeTo(o);
+  },
+  // Folgen: weich nachführen statt springen, ein Bild pro Frame, nur solange es etwas aufzuholen gibt
+  kick() {
+    if (this.raf || !map) return;
+    const step = () => {
+      this.raf = 0;
+      if (!this.pin || !(this.mode === 'follow' || this.mode === 'heading') || this.userMoving || document.hidden) return;
+      if (performance.now() < this.flyUntil) { this.raf = requestAnimationFrame(step); return; }
+      const c = map.getCenter(), k = reduceMotion() ? 1 : .14;
+      const dx = this.pin.lon - c.lng, dy = this.pin.lat - c.lat;
+      let br = map.getBearing(), db = 0;
+      if (this.mode === 'heading' && this.head != null) { db = ((this.head - br + 540) % 360) - 180; br += db * (reduceMotion() ? 1 : .2); }
+      const far = Math.abs(dx) > 1e-7 || Math.abs(dy) > 1e-7, rot = Math.abs(db) > .3;
+      if (!far && !rot) return;
+      map.jumpTo({ center: [c.lng + dx * k, c.lat + dy * k], bearing: br });
+      this.raf = requestAnimationFrame(step);
+    };
+    this.raf = requestAnimationFrame(step);
+  },
+  setHead(hd, src) {
+    if (!Number.isFinite(hd)) return;
+    if (this.head == null) this.head = hd; else { const d = ((hd - this.head + 540) % 360) - 180; this.head = (this.head + d * .3 + 360) % 360; }
+    this.headSrc = src; this.styleDot(); if (this.mode === 'heading') this.kick();
+  },
+  async compassOn() {
+    if (this.orFn) return true;
+    const D = window.DeviceOrientationEvent; if (!D) { toast('Dieses Gerät hat keinen Kompass'); return false; }
+    try { if (typeof D.requestPermission === 'function') { const r = await D.requestPermission(); if (r !== 'granted') { toast('Kompass nicht erlaubt'); return false; } } } catch { toast('Kompass nicht verfügbar'); return false; }
+    return new Promise((res) => {
+      let got = false;
+      const h = (e) => {
+        let hd = null;
+        if (typeof e.webkitCompassHeading === 'number' && e.webkitCompassHeading >= 0) hd = e.webkitCompassHeading;
+        else if ((e.absolute || this.orEv === 'deviceorientationabsolute') && e.alpha != null) hd = (360 - e.alpha) % 360;
+        if (hd == null) return;
+        const so = (screen.orientation && screen.orientation.angle) || window.orientation || 0; hd = (hd + so + 360) % 360;
+        if (!got) { got = true; res(true); } this.setHead(hd, 'compass');
+      };
+      this.orEv = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation'; this.orFn = h;
+      window.addEventListener(this.orEv, h, true);
+      setTimeout(() => { if (!got) { this.compassOff(); toast('Kein Kompass auf diesem Gerät'); res(false); } }, 1500);
+    });
+  },
+  compassOff() { if (this.orFn) window.removeEventListener(this.orEv, this.orFn, true); this.orFn = null; if (this.headSrc === 'compass') { this.headSrc = ''; this.head = null; } this.styleDot(); },
   go() { if (!this.pin || !map) return; haptic(); flyToPoint(this.pin.lon, this.pin.lat, Math.max(map.getZoom(), 16.5)); },
   near() { if (!this.pin || !map) return false; const p = map.project([this.pin.lon, this.pin.lat]), c = map.project(map.getCenter()); return Math.hypot(p.x - c.x, p.y - c.y) < 24 && map.getZoom() >= 15.5; },
-  tap() { if (this.placing) { this.confirm(); return; } if (this.pin) { if (this.near()) this.menu(); else this.go(); return; } this.locate(); },
-  locate() {   // GPS, wo der Rahmen es erlaubt; sonst Fadenkreuz
-    if (!this.geoMaybe()) { this.place(true); return; }
-    const b = $('#btn-locate'); b?.classList.add('busy');
-    let done = false; const fall = () => { if (done) return; done = true; b?.classList.remove('busy'); this.place(true); };
-    const t = setTimeout(fall, 9000);
-    try {
-      navigator.geolocation.getCurrentPosition((p) => { if (done) return; done = true; clearTimeout(t); b?.classList.remove('busy'); this.set(p.coords.longitude, p.coords.latitude, 'gps'); this.go(); this.follow(); toast('Standort per GPS', { kind: 'success' }); },
-        () => { clearTimeout(t); fall(); }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 8000 });
-    } catch { clearTimeout(t); fall(); }
-  },
-  follow() {
-    if (this.watch !== null || !navigator.geolocation) return;
-    try {
-      this.watch = navigator.geolocation.watchPosition((p) => { if (this.pin && this.pin.src === 'gps') { this.pin.lon = p.coords.longitude; this.pin.lat = p.coords.latitude; this.pin.ts = Date.now(); this.save(); this.draw(); } },
-        () => { try { navigator.geolocation.clearWatch(this.watch); } catch { /* egal */ } this.watch = null; }, { enableHighAccuracy: true, maximumAge: 5000 });
-    } catch { this.watch = null; }
-  },
+  // ---------- Von Hand setzen (Rückfallweg)
   place(noGps) {
     if (!map || this.placing) return;
+    if (this.mode !== 'off') this.setMode(this.live() ? 'show' : 'off');
     this.placing = true; haptic(); if (isMobile()) Sheet.set('peek');
     const dur = reduceMotion() ? 0 : 500;
     if (this.pin) map.easeTo({ center: [this.pin.lon, this.pin.lat], zoom: Math.max(map.getZoom(), 16.5), padding: mapInsets(), duration: dur });
     else map.easeTo({ zoom: Math.max(map.getZoom(), 16), padding: mapInsets(), duration: dur });
     const ui = document.createElement('div'); ui.className = 'meplace';
-    ui.innerHTML = `<div class="mecross" aria-hidden="true"><i></i><u></u><u></u><u></u><u></u></div><div class="mebar glass" role="dialog" aria-label="Standort setzen">${ic('pin')}<div><b>Wo bist du gerade?</b><span>${noGps ? 'Echtes GPS ist in claude.ai gesperrt. ' : ''}Schieb die Karte, bis das Kreuz auf deinem Standort liegt, oder tipp auf die Stelle.</span><div class="mebtns"><button type="button" data-a="x">Abbrechen</button><button type="button" class="bold" data-a="ok">Hier bin ich</button></div></div></div>`;
+    ui.innerHTML = `<div class="mecross" aria-hidden="true"><i></i><u></u><u></u><u></u><u></u></div><div class="mebar glass" role="dialog" aria-label="Standort setzen">${ic('pin')}<div><b>Wo bist du gerade?</b><span>${noGps ? 'Ortung ist hier nicht verfügbar. ' : ''}Schieb die Karte, bis das Kreuz auf deinem Standort liegt.</span><div class="mebtns"><button type="button" data-a="x">Abbrechen</button><button type="button" class="bold" data-a="ok">Hier bin ich</button></div></div></div>`;
     document.body.appendChild(ui); this.ui = ui; document.body.classList.add('meplacing');
     ui.querySelector('[data-a="x"]').onclick = () => this.cancel();
     ui.querySelector('[data-a="ok"]').onclick = () => this.confirm();
@@ -4996,16 +5133,24 @@ const Me = {
   },
   cross() { const c = this.ui && this.ui.querySelector('.mecross'); if (!c || !map) return; const p = map.project(map.getCenter()), r = map.getContainer().getBoundingClientRect(); c.style.left = (r.left + p.x) + 'px'; c.style.top = (r.top + p.y) + 'px'; },
   close() { this.placing = false; document.body.classList.remove('meplacing'); if (this.keyFn) { document.removeEventListener('keydown', this.keyFn, true); this.keyFn = null; } if (this.crossFn) { map?.off('move', this.crossFn); window.removeEventListener('resize', this.crossFn); this.crossFn = null; } this.ui?.remove(); this.ui = null; this.btn(); },
-  confirm() { if (!this.placing || !map) return; const c = map.getCenter(); this.close(); this.set(c.lng, c.lat, 'hand'); toast('Standort gesetzt – der Knopf bringt dich jederzeit zurück', { kind: 'success' }); },
+  confirm() { if (!this.placing || !map) return; const c = map.getCenter(); this.close(); this.stopWatch(); this.pin = { lon: +c.lng.toFixed(6), lat: +c.lat.toFixed(6), ts: Date.now(), src: 'hand' }; this.save(); this.setMode('off'); this.drawDot(); toast('Standort gesetzt', { kind: 'success' }); },
   cancel() { this.close(); toast('Standort setzen abgebrochen'); },
   async menu() {
     if (!this.pin || this.placing) return;
-    const v = await alertBox({ title: 'Mein Standort', message: `${this.pin.src === 'gps' ? 'Per GPS' : 'Von Hand'} ${this.age()}.`, actions: [{ label: 'Hierhin springen', value: 'go', role: 'bold' }, { label: 'Neu setzen', value: 'move' }, { label: 'Entfernen', value: 'del', role: 'destructive' }, { label: 'Abbrechen', value: null, role: 'cancel' }] });
-    if (v === 'go') this.go();
+    const gps = this.pin.src === 'gps';
+    const msg = gps ? (this.live() ? `Per GPS · genau auf ca. ${Math.max(1, Math.round(this.acc))} m` : `Zuletzt per GPS ${this.age()}`) : `Von Hand gesetzt ${this.age()}`;
+    const v = await alertBox({ title: 'Mein Standort', message: msg + '.', actions: [{ label: 'Hierhin springen', value: 'go', role: 'bold' }, { label: 'Von Hand setzen', value: 'move' }, { label: gps && this.live() ? 'Ortung beenden' : 'Entfernen', value: 'del', role: 'destructive' }, { label: 'Abbrechen', value: null, role: 'cancel' }] });
+    if (v === 'go') { if (this.live()) { this.setMode('follow'); this.center(true); } else this.go(); }
     else if (v === 'move') this.place(false);
-    else if (v === 'del') { const old = this.pin; this.pin = null; this.save(); this.draw(); toast('Standort entfernt', { action: { label: 'Widerrufen', fn: () => { this.pin = old; this.save(); this.draw(); } } }); }
+    else if (v === 'del') { const old = this.pin; this.stopWatch(); this.compassOff(); this.pin = null; this.save(); this.setMode('off'); this.drawDot(); toast(gps ? 'Ortung beendet' : 'Standort entfernt', { action: { label: 'Widerrufen', fn: () => { this.pin = old; this.save(); this.drawDot(); if (old.src === 'gps') this.start('show'); } } }); }
   },
-  restore() { this.load(); this.draw(); if (this.pin && this.pin.src === 'gps' && this.geoMaybe()) this.follow(); },
+  async restore() {
+    this.load(); this.drawDot(); this.bind();
+    // Nur still weiterorten, wenn die Erlaubnis schon besteht – nie ungefragt nach GPS fragen
+    if (!this.geoMaybe()) return;
+    try { const st = await navigator.permissions?.query({ name: 'geolocation' }); if (st && st.state === 'granted') this.start('show'); else if (st && st.state === 'denied') this.denied = true;
+      if (st) st.onchange = () => { this.denied = st.state === 'denied'; }; } catch { /* egal */ }
+  },
 };
 function toggleLocate() { Me.tap(); }
 
