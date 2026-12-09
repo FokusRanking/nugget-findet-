@@ -3234,7 +3234,7 @@ const NG = (() => {
     const out = [];
     if (!AD) return out;
     if (t.ai) {
-      for (const i of t.ai) { const [lon, lat] = inverse(AD.x[i], AD.y[i]); out.push({ street: AD.street[i] >= 0 ? AD.dict.streets[AD.street[i]] : '', nr: AD.dict.hn[AD.hn[i]], plz: '', city: '', lat, lon, ai: i }); }
+      for (const i of t.ai) { const [lon, lat] = inverse(AD.x[i], AD.y[i]); out.push({ street: AD.street[i] >= 0 ? AD.dict.streets[AD.street[i]] : (AD.placeOf ? AD.placeOf(i) : ''), nr: AD.dict.hn[AD.hn[i]], plz: '', city: '', lat, lon, ai: i, derived: AD.sfix ? AD.sfix[i] : 0 }); }
       return out;
     }
     for (const c of t.cells) {
@@ -4106,6 +4106,9 @@ async function loadData() {
     const dict = JSON.parse(dictT);
     const u = new Uint8Array(await gunzipBytes(addrU));
     A.AD = NG.decodeAddresses(u, dict, A.D); performance.mark('nf-addr');
+    // Phase 1 (Masterplan Gebietszuschnitt): Hausnummern ohne Straßennamen bekommen die Straße, an der sie liegen
+    // (nächste benannte Straße bis 80 m, eindeutig bis 150 m, Spielstraßen eingeschlossen); sonst zählt der Ortsname.
+    try { if (home) applyStreetFix(A.AD, await fetch('streetfix.json').then(r => r.ok ? r.json() : null).catch(() => null)); } catch (e) { console.warn('Straßenzuordnung', e); }
     // Nachbarschafts-Bausteine: Gebiete aus ganzen Straßenzügen (Rechenkern bekommt Adresslage und Bausteine einmal)
     if (unitsU) {
       const UN = NG.decodeUnits(new Uint8Array(await gunzipBytes(unitsU)));
@@ -16304,6 +16307,16 @@ function bindChrome() {
       else if (Nav.stacks[Nav.tab].length > 1) Nav.pop();
     }
   });
+}
+/** Abgeleitete Straßen (build/p1/doors.js): AD.sfix 1 = Straße aus der Lage (≤ 80 m), 2 = eindeutig bis 150 m. */
+function applyStreetFix(AD, F) {
+  AD.sfix = new Uint8Array(AD.n);
+  AD.placeOf = (i) => { const c = AD.cell[i], pl = c >= 0 && A.meta.places[A.D.place[c]]; return pl ? pl.n : ''; };
+  if (!F || F.N !== AD.n) return;
+  const idx = new Map(AD.dict.streets.map((s, k) => [s, k]));
+  const sid = F.names.map((nm) => { let k = idx.get(nm); if (k === undefined) { k = AD.dict.streets.length; AD.dict.streets.push(nm); idx.set(nm, k); } return k; });
+  let n = 0; for (const [i, j, , k] of F.fix) { if (AD.street[i] >= 0) continue; AD.street[i] = sid[j]; AD.sfix[i] = k ? 2 : 1; n++; }
+  AD.sfixN = n;
 }
 function nfStagger(el) {
   if (!el || reduceMotion()) return; const c = $('.content', el); if (!c) return;
