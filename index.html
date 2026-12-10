@@ -3173,7 +3173,8 @@ const NG = (() => {
     if (t.per100 && t.per100 >= 5 && t.per100 <= 14) pros.push(`${f1(t.per100)} Eingänge je 100 m Straße – kurze Wege (ca. ${(t.walkM / 1000).toFixed(1).replace('.', ',')} km Laufweg)`);
     else if (t.per100 && t.per100 < 3.5) cons.push(`Lange Wege: nur ${f1(t.per100)} Eingänge je 100 m Straße`);
     if (t.barShare > .2) cons.push('Gebiet wird von Hauptstraße oder Bahn durchschnitten');
-    if (t.mins <= 25) pros.push(`Nur ca. ${Math.round(t.mins)} min ab ${(typeof window !== 'undefined' && window.__nfBaseName) || meta.city || 'Magdeburg'}${(typeof window !== 'undefined' && window.__nfBaseName) ? '' : '-Zentrum'}`);
+    const kampOn = typeof window !== 'undefined' && !!window.__nfBaseName;   // Harz-Endspurt: Anfahrt zählt nicht
+    if (kampOn) { /* keine Fahrzeit-Gründe */ } else if (t.mins <= 25) pros.push(`Nur ca. ${Math.round(t.mins)} min ab ${(typeof window !== 'undefined' && window.__nfBaseName) || meta.city || 'Magdeburg'}${(typeof window !== 'undefined' && window.__nfBaseName) ? '' : '-Zentrum'}`);
     else if (t.mins >= 55) cons.push(`Lange Anfahrt (ca. ${Math.round(t.mins)} min)`);
     if (t.jnear >= 0 && facilities[t.jnear] && t.jdist <= 6) pros.push(`Johanniter vor Ort: ${facilities[t.jnear].n} (${f1(t.jdist)} km)`);
     if (t.osm && t.osm.dmin.kita <= 600 && t.profile !== 'senioren') pros.push(`Kita in ${Math.round(t.osm.dmin.kita / 50) * 50} m – gewachsenes Familienviertel`);
@@ -3831,6 +3832,9 @@ const nfKamp = (() => {
     let best = res[0]; for (const r of res) if (r.g > 0 && r.d > r.se && r.d > best.d) best = r;
     return { gamma: best.g, res, n: L.length, blocks: blocks.length };
   }
+  // Farbwert aus dem Abstand zum Kampagnenschnitt: Schnitt = 60, +10 % ≈ 66, +25 % ≈ 73, +50 % ≈ 84, −25 % ≈ 46.
+  // Rang-Perzentile würden schon 3 % Unterschied auf die ganze Farbskala ziehen.
+  const relScore = (e, m) => !(e > 0) || !(m > 0) ? 20 : clamp(60 + 60 * Math.log(e / m), 20, 99);
   const mapP = (p) => p < .25 ? 20 + 30 * p / .25 : p < .5 ? 50 + 10 * (p - .25) / .25 : p < .75 ? 60 + 10 * (p - .5) / .25 : p < .9 ? 70 + 10 * (p - .75) / .15 : Math.min(99, 80 + 19 * (p - .9) / .1);
   function apply() {
     if (!on() || !A.T || !A.D) { try { window.__nfBaseName = null; } catch { /* egal */ } K.sum = null; return; }
@@ -3872,13 +3876,14 @@ const nfKamp = (() => {
     for (const t of A.T) {
       const o = pl.get(t.place), plR = o && o.h >= 2 ? (o.s + 6) / (o.p + 6) : 1;
       const prior = t.kPh0 * plR, r = t.kReal, post = (r.s + prior * K.h0) / (r.h + K.h0), a = Math.max(1, r.s + prior * K.h0);
-      const hEff = Math.max(.5, K.hEff0 - 2 * t.kMin / 60), sat = Math.min(1, t.kFree / K.doorsPerDay);
+      const hEff = K.hEff0, sat = Math.min(1, t.kFree / K.doorsPerDay);
       t.kPost = post; t.kHE = hEff; t.kSat = sat;
       t.kE = post * hEff * sat; t.kLo = t.kE * Math.exp(-1.2816 / Math.sqrt(a)); t.kHi = t.kE * Math.exp(1.2816 / Math.sqrt(a));
       t.kLab = r.n >= 100 ? 'gemessen' : o && o.h >= 2 ? 'ort' : 'geschaetzt'; t.kPl = plR;
       if (t.kFree >= 40) Es.push(t.kE);
     }
-    // Rang auf 3-%-Stufen: kleinere Unterschiede (z. B. 5 statt 6 min Fahrt) liegen unter der Messgenauigkeit und trennen nicht
+    // Fahrzeit zählt nicht: jedes Gebiet bekommt dieselben Türstunden am Tag, egal wie weit es von der Basis liegt.
+    // Rang auf 3-%-Stufen: kleinere Unterschiede liegen unter der Messgenauigkeit und trennen nicht
     const bin = (e) => e > 0 ? Math.round(Math.log(e) / .03) : -1e9;
     Es.sort((x, y) => x - y); const Bs = Es.map(bin);
     const meanE = Es.length ? Es.reduce((sum, v) => sum + v, 0) / Es.length : 0, rankOf = (e) => { const k = bin(e); let lo = 0, hi = Bs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (Bs[m] < k) lo = m + 1; else hi = m; } return lo; };
@@ -3886,7 +3891,7 @@ const nfKamp = (() => {
     let nug = 0, free = 0;
     for (const t of A.T) {
       const p = Es.length ? rankOf(t.kE) / Es.length : 0;
-      t.kP = p; t.score = t.kFree >= 40 ? mapP(p) : Math.min(mapP(p), 30);
+      t.kP = p; const rs = relScore(t.kE, meanE); t.score = t.kFree >= 40 ? rs : Math.min(rs, 30);
       t.kNugRank = bin(t.kE) >= cut; t.kNug = t.kNugRank && t.kE >= 1.1 * meanE && t.kFree >= 100; if (t.kNug) nug++; free += t.kFree;
     }
     // Rang nach 3-%-Stufen: gleichauf liegende Gebiete teilen sich den Rang
@@ -3933,7 +3938,7 @@ const nfKamp = (() => {
     const row = (l, v, n) => `<div><span>${l}</span><b>${v}</b><small>${n}</small></div>`;
     return `<div class="card kp-card"><div class="kp-h"><b>${t.kNug ? 'Nugget · ' : ''}Rang ${de(t.kRank)} von ${de(s.n)}</b><span>${t.kTie ? `gleichauf mit ${de(t.kTie)} weiteren` : 'im Harz-Endspurt'}</span></div>
       <div class="stats3">${stat(de(t.kE, 1), 'je Fundraiser-Tag')}${stat(`${de(t.kLo, 1)}–${de(t.kHi, 1)}`, '80-%-Spanne')}${stat(de(t.kMin) + ' min', 'ab Halberstadt')}</div>
-      <div class="kp-why">${row('Abschlüsse je Türstunde', de(t.kPost || 0, 2), rate)}${row('Türstunden am Tag', de(t.kHE || 0, 1) + ' h', `3,6 h abzüglich ${de(t.kMin)} min Fahrt je Richtung`)}${row('Freie Türen', de(t.kFree), (t.kSat || 0) >= 1 ? 'reicht für einen vollen Tag' : `reicht für ${Math.round((t.kSat || 0) * 100)} % eines Tages`)}${row('Lagetyp', '', lage)}<div class="kp-nug"><b>${nugWhy(t)}</b></div></div>
+      <div class="kp-why">${row('Abschlüsse je Türstunde', de(t.kPost || 0, 2), rate)}${row('Türstunden am Tag', de(t.kHE || 0, 1) + ' h', 'gleich für jedes Gebiet – die Anfahrt zählt nicht')}${row('Freie Türen', de(t.kFree), (t.kSat || 0) >= 1 ? 'reicht für einen vollen Tag' : `reicht für ${Math.round((t.kSat || 0) * 100)} % eines Tages`)}${row('Lagetyp', '', lage)}<div class="kp-nug"><b>${nugWhy(t)}</b></div></div>
       <p class="kp-src">${r.w ? `${de(r.w)}× „wiederkommen“ · ` : ''}${r.nh ? `${de(r.nh)}× nicht angetroffen · ` : ''}Strukturscore alt ${Math.round(t.scoreAlt || 0)}</p></div>`;
   }
   function checkText() {
@@ -3948,9 +3953,9 @@ const nfKamp = (() => {
         <p><b>Abschlüsse je Türstunde:</b> Grundlage ist die Harz-Woche: ${de(s.obsS || 0)} Abschlüsse in ${de(s.obsH || 0, 1)} Türstunden, also ${de(s.lvl || 0, 2)} je Stunde. Je Ort zählen eure echten Ergebnisse ab 2 Türstunden (Ortsfaktor), je Gebiet ab etwa 8 Türstunden. Randhektare, die sich zwei Gebiete teilen, zählen nur mit dem Adressanteil des Gebiets.</p>
         <p><b>Struktur-Check:</b> Der Magdeburger Lagetyp zählt nur, wenn er die Harz-Woche besser vorhersagt als „überall gleich“. Die App prüft das bei jedem Start, jedes gelaufene Gebiet einmal herausgenommen. ${checkText()}</p>
         <p><b>Was nicht zählt:</b> Leerstand, Eigentümerquote, Anteil 70+ und Familien. Keiner dieser Werte hatte in der Harz-Woche Vorhersagekraft je Türstunde. Der Leerstand im Hektarraster liegt im Median bei 21 %, der Zensus 2022 nennt 8,9 % für Sachsen-Anhalt – die Rasterwerte sind dafür nicht brauchbar.</p>
-        <p><b>Was das heißt:</b> Innerhalb eines Orts unterscheiden sich die Gebiete vor allem durch freie Türen und Fahrzeit. Zwischen zwei Nuggets im selben Ort entscheidet euer Blick vor Ort. Die Detailansicht jedes Gebiets zeigt, woraus sein Wert besteht und warum es (k)ein Nugget ist.</p>
-        <p><b>Fahrt:</b> Luftlinie ab Halberstadt, 4 min + 1,2 min je km; Hin- und Rückfahrt gehen von der Türzeit ab. Schon besuchte Türen (Bestand und Harz-Woche) sind abgezogen.</p>
-        <p><b>Farben:</b> Rang im Kampagnengebiet, in Stufen von 3 %: Gebiete, die weniger auseinanderliegen, gelten als gleich gut. Oberste 8 % = Nugget, wenn das Gebiet mindestens 10 % über dem Schnitt liegt und noch 100 freie Türen hat.</p>
+        <p><b>Was das heißt:</b> Wo es noch keine eigenen Ergebnisse gibt, unterscheiden sich die Gebiete nur durch die freien Türen. Nuggets entstehen deshalb vor allem dort, wo eure Harz-Woche echte Abschlüsse gezeigt hat. Zwischen zwei Nuggets im selben Ort entscheidet euer Blick vor Ort. Die Detailansicht jedes Gebiets zeigt, woraus sein Wert besteht und warum es (k)ein Nugget ist.</p>
+        <p><b>Anfahrt:</b> zählt nicht. Jedes Gebiet bekommt dieselben Türstunden am Tag, egal wie weit es von Halberstadt liegt. Die Minuten in der Detailansicht sind nur zur Info. Schon besuchte Türen (Bestand und Harz-Woche) sind abgezogen.</p>
+        <p><b>Farben:</b> zeigen, wie weit ein Gebiet über oder unter dem Kampagnenschnitt liegt – gleich gute Gebiete haben dieselbe Farbe. Der Rang zählt in Stufen von 3 %: Gebiete, die weniger auseinanderliegen, gelten als gleich gut. Oberste 8 % = Nugget, wenn das Gebiet mindestens 10 % über dem Schnitt liegt und noch 100 freie Türen hat.</p>
         <p><b>Umrisse auf der Karte:</b> Jedes Gebiet ist aus ganzen Baublöcken zusammengesetzt; die Grenze zu Nachbargebieten liegt auf der Straßenmitte, wie bei eingezeichneten Gebieten und Revieren. Blöcke mit Häusern zweier Gebiete werden zwischen den Gärten geteilt, Felder und Wald nur bis etwa 100 m ums letzte Haus. ${SC.total ? `Stand: ${de(SC.done || 0)} von ${de(SC.total)} Orten geschnitten.` : ''}</p>
         <p><b>Und das Brain?</b> Es ist mit Magdeburger Wirkungen gebaut und ruht bis 23.12.</p>
         <p class="kp-foot">Gilt bis 23.12. und schaltet danach von selbst ab. Ab dem 21.12. sind Weihnachtsferien – die Werte dieser Tage werden nach dem ersten Ferientag nachgeprüft.</p></div>`;
@@ -16489,7 +16494,7 @@ async function start() {
   }
 }
 try { if (window.__gznInstall) window.__gznInstall({ get $$() { return $$; }, get $() { return $; }, get A() { return A; }, get BLK_Z() { return BLK_Z; }, get EMPTY() { return EMPTY; }, get FK() { return FK; }, get GC() { return GC; }, get NG() { return NG; }, get PD_PRES() { return PD_PRES; }, get bindSeg() { return bindSeg; }, get blkTile() { return blkTile; }, get clamp() { return clamp; }, get de() { return de; }, get distTxt() { return distTxt; }, get esc() { return esc; }, get fkActive() { return fkActive; }, get fkRelOf() { return fkRelOf; }, get gcAnalyze() { return gcAnalyze; }, set gcAnalyze(f) { gcAnalyze = f; }, get gcChaikin() { return gcChaikin; }, get gcClearLayers() { return gcClearLayers; }, set gcClearLayers(f) { gcClearLayers = f; }, get gcClose() { return gcClose; }, set gcClose(f) { gcClose = f; }, get gcCoach() { return gcCoach; }, set gcCoach(f) { gcCoach = f; }, get gcCol() { return gcCol; }, get gcDrawMode() { return gcDrawMode; }, set gcDrawMode(f) { gcDrawMode = f; }, get gcEdgeDist() { return gcEdgeDist; }, get gcFinish() { return gcFinish; }, set gcFinish(f) { gcFinish = f; }, get gcHouses() { return gcHouses; }, set gcHouses(f) { gcHouses = f; }, get gcHud() { return gcHud; }, set gcHud(f) { gcHud = f; }, get gcInside() { return gcInside; }, get gcLayers() { return gcLayers; }, set gcLayers(f) { gcLayers = f; }, get gcMarkers() { return gcMarkers; }, set gcMarkers(f) { gcMarkers = f; }, get gcMpp() { return gcMpp; }, get gcPad() { return gcPad; }, get gcPolyFC() { return gcPolyFC; }, get gcSet() { return gcSet; }, get gcSimplifyRing() { return gcSimplifyRing; }, get gcXY() { return gcXY; }, get gxToLon() { return gxToLon; }, get gyToLat() { return gyToLat; }, get haptic() { return haptic; }, get ic() { return ic; }, get isDark() { return isDark; }, get loadLocal() { return loadLocal; }, get map() { return map; }, get on() { return on; }, get openTerritory() { return openTerritory; }, get pct() { return pct; }, get pdDist() { return pdDist; }, get pdModel() { return pdModel; }, get reduceMotion() { return reduceMotion; }, get saveLocal() { return saveLocal; }, get seg() { return seg; }, get sleep() { return sleep; }, get styleReady() { return styleReady; }, get toast() { return toast; }, get Modal() { return Modal; }, get fkRebuild() { return fkRebuild; }, get fkW() { return fkW; }, get MI() { return MI; }, get MON() { return MON; }, get MiMap() { return MiMap; }, get TEAM_COL() { return TEAM_COL; }, get WDL() { return WDL; }, get hm() { return hm; }, get miAnsprL() { return miAnsprL; }, get miLaufzettel() { return miLaufzettel; }, get miStartOf() { return miStartOf; }, get miUnit() { return miUnit; }, get shapeOfT() { return shapeOfT; }, get sunTimes() { return sunTimes; } }); } catch (e) { console.warn('Gebiet zeichnen 2.0', e); }
-try { window.__nfT = { Sheet, Nav, Modal, A: () => A, NG }; } catch { /* nur für Tests */ }
+try { window.__nfT = { Sheet, Nav, Modal, A: () => A, NG, map: () => map }; } catch { /* nur für Tests */ }
 try { window.__nf_merge = fkMerge; window.__nf_heat = () => HEAT; } catch { /* nur für Tests */ }
 try { window.__nf = { MI, RW, rwCfg, rwBase, rwSimulate, rwCompute, rwOpen, rwMasterPrompt, RwMap, miCellValue, miWindow, miCapOf, miPace, miStartOf, blkNet, blkAtoms, blkSplit, blkShape, miBlockReviere, BLK, miCompute, miParseRules, miParseText, miParse, miOptimize, miRefine, miDates, miSimulate, miLaufzettel, auNorm, miLevers, exportHandover, handoverRows, PG, pgSimulate, pgStartCurve, fcOf, Store, recompute, Time, goPlanen, setPlanMode, Engine, A, makePdf, icsCalendar, zipStore, Nav, Sheet, walkSeq, Brain, BRAIN_CORE, brainPrepFrom, brainOf, missionStatus, mapRef: () => map, PerfectDay, pdCompute, pdGraph, pdStretches, pdGeometry, pdTrace, pdDefaultCfg, lwPlan, lwDoors, lwAtoms, LW, LV, GC, gcOpen, gcAnalyze, gcParse, NG, routeGraph, routeExact, routeHeur, routeWindow, routeILS, pdUnits, pdLegOf, walkOf, packName, getPack, mvtRoads, gunzipBytes, routeMatrix, lwEdgeSnap, lvDraw, makeLaufzettel, lzRows, lwPlanFor, handoverRows, lwCfgFor, makePdf, FK, fkParse, fkRawFrom, fkCells, fkFit, fkScores, fkValidate, fkStability, fkAnalyze, fkBuildAgg, fkSetAgg, fkImportText, fkEncode, fkDecode, fkChunkHash, fkSaveRaw, fkSaveAgg, fkRebuild, fkExtEncode, fkExtDecode, dorfCompute, dorfSelect, hwPage, hwOpen, AX, axOpenPlace, axComputePlace, axPlacesPage, axOpenGebiet, axPlaceIdx, axPlaceList, hwRender, hwTakeAll, HW_PLAN, hwRegionOf, claimTerritory, doerferPage, Sheet, Nav, fkGeoToCsv, fkPendingCheck, fkBlendT, fkActive, fkRelOf, fkDoorMap, fkMinute, fkUse, fkReportPrompt, gcSuggest, fokusPage, openTerritory, GC_SUGG, fkMerge, fkSplitCsv, fkFeatOf: (i) => fkFeat(i, new Float64Array(FK_NF)), miOptimizeCut, miOptimizeZone, miZonePlan, miUnitData, miGrowSector, miSplitSector, miPartsToT, miAnspruch, miGrowZone, miZoneMask, miZoneUnits, miZoneShapes, MiMap, workEnd, miCut, miCapOf, miPace, miPickDay, miCandsFrom, MI_CUT, miPlanHtml, missionPage, engineKeys, kmBetween, pgFunnel, presenceAt, regionCfg, fkOmegaG, fkBrainCal, fkAudit, nbInfo, daten, fkCalNow, FK_CAL_FB, Tiles, RG, verifyRegionAssets, REGIONS, holidayOf, schoolHoliday: typeof schoolHoliday === 'function' ? schoolHoliday : null }; } catch { /* nur für Tests */ }
 start();
